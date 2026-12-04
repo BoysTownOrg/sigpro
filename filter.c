@@ -32,7 +32,7 @@ FUNC(int) sp_filterz(
     nz = ((na > nb) ? na : nb) - 1;
     for (i = 0; i < n; i++) {
 	// delay output
-	yyyy = b[0] * x[i] + z[0];
+	yyyy = b[0] * x[i] + ((nz > 0) ? z[0] : 0);
 	for (j = 0; j < nz; j++) {
 	    k = j + 1;
 	    if (k < nz)
@@ -59,7 +59,7 @@ FUNC(int) sp_filter(
     int     nz, err;
 
     nz = ((na > nb) ? na : nb) - 1;
-    z = (float *) calloc(nz, sizeof(float));
+    z = (float *) calloc(nz > 0 ? nz : 1, sizeof(float));
     err = sp_filterz(b, nb, a, na, x, y, n, z);
     free(z);
 

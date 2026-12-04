@@ -22,7 +22,7 @@ FUNC(int) sp_window(
     static double Blackman[3] = {0.42, 0.5, 0.08};
     static double Nuttall[4] = {0.355768, 0.487396, 0.144232, 0.012604};
 
-    if (wt < 0 || wt > 4)
+    if (wt < 0 || wt > SP_WT_NUTTALL)
 	return (1);	    // invalid window type
 
     switch (wt) {

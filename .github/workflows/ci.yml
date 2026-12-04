@@ -37,4 +37,9 @@ jobs:
         run: ctest --test-dir build -C Release --output-on-failure
 
       - name: Run Python bindings tests explicitly
-        run: python python/test_sigpro.py
+        run: python python/test_sigpro.py -v
+
+      - name: Verify C++ header compatibility
+        if: runner.os != 'Windows'
+        run: |
+          printf '#include "sigpro.h"\nint main(){ return 0; }\n' | c++ -Wall -Wextra -fsyntax-only -x c++ -I. -

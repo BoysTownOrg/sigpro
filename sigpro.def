@@ -33,6 +33,7 @@ EXPORTS sp_butter
 	sp_mat_load
 	sp_mat_save
 	sp_mat_size
+	sp_mat_version
 	sp_mat_whos
 	sp_nxtpow2
 	sp_rand
@@ -73,5 +74,6 @@ EXPORTS sp_butter
 	sp_wav_info
 	sp_wav_read
 	sp_wav_write
+	sp_wav_write_rep
 	sp_window
 	sp_zero

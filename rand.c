@@ -98,7 +98,7 @@ static void zigset(void)
     fn[127] = exp(-0.5 * dn * dn);
 
     for(i = 126;i >= 1;i--) {
-	dn = (int) sqrt(-2.*log(vn/dn+exp(-.5*dn*dn)));
+	dn = sqrt(-2.*log(vn/dn+exp(-.5*dn*dn)));
 	kn[i+1] = (int) ((dn / tn) * m1);
 	tn = dn;
 	fn[i] = exp(-.5*dn*dn);

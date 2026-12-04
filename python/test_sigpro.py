@@ -2,6 +2,7 @@ import unittest
 import numpy as np
 import sigpro
 
+
 class TestSigpro(unittest.TestCase):
     def test_version(self):
         v = sigpro.version()
@@ -9,76 +10,217 @@ class TestSigpro(unittest.TestCase):
         self.assertTrue(len(v) > 0)
         print("SIGPRO Version:", v)
 
-    def test_rand(self):
-        n = 100
-        x = sigpro.rand(n)
-        self.assertEqual(len(x), n)
-        self.assertTrue(np.all((x >= 0.0) & (x <= 1.0)))
+    def test_nxtpow2(self):
+        self.assertEqual(sigpro.nxtpow2(1), 1)
+        self.assertEqual(sigpro.nxtpow2(5), 8)
+        self.assertEqual(sigpro.nxtpow2(16), 16)
+        self.assertEqual(sigpro.nxtpow2(1000), 1024)
 
-    def test_chirp(self):
-        n = 1024
-        x = sigpro.chirp(n)
-        self.assertEqual(len(x), n)
+    def test_rand_and_seed(self):
+        sigpro.randseed(12345)
+        x1 = sigpro.rand(200)
+        sigpro.randseed(12345)
+        x2 = sigpro.rand(200)
+        np.testing.assert_array_equal(x1, x2)
+        self.assertTrue(np.all((x1 >= 0.0) & (x1 <= 1.0)))
+
+    def test_randn_distribution(self):
+        sigpro.randseed(42)
+        x = sigpro.randn(20000)
+        self.assertEqual(len(x), 20000)
+        self.assertAlmostEqual(float(np.mean(x)), 0.0, delta=0.05)
+        self.assertAlmostEqual(float(np.std(x)), 1.0, delta=0.05)
+
+    def test_randflat_spectrum(self):
+        sigpro.randseed(7)
+        x = sigpro.randflat(256)
+        spec = sigpro.rcfft(x)
+        mags = np.abs(spec)
+        # All frequency bins should have identical magnitude (~1.0)
+        np.testing.assert_allclose(mags, np.ones_like(mags), atol=1e-4)
+
+    def test_chirp_and_linspace(self):
+        x = sigpro.chirp(1024)
+        self.assertEqual(len(x), 1024)
         self.assertFalse(np.all(x == 0.0))
 
-    def test_butter_filter(self):
-        n_order = 4
-        cutoff = 0.25 # normalized frequency
-        b, a = sigpro.butter(n_order, cutoff, 'lowpass')
-        self.assertEqual(len(b), n_order + 1)
-        self.assertEqual(len(a), n_order + 1)
-        
-        # Test filtering a random signal
-        x = sigpro.rand(500)
-        y = sigpro.filter(b, a, x)
-        self.assertEqual(len(y), len(x))
-        self.assertFalse(np.all(y == 0.0))
+        lin = sigpro.linspace(0.0, 10.0, 11)
+        np.testing.assert_allclose(lin, np.linspace(0.0, 10.0, 11, dtype=np.float32), atol=1e-6)
 
-    def test_butter_bandpass_and_bandstop(self):
-        n_order = 3
-        for btype in ('bandpass', 'bandstop'):
-            b, a = sigpro.butter(n_order, [0.2, 0.5], btype)
-            self.assertEqual(len(b), 2 * n_order + 1)
-            self.assertEqual(len(a), 2 * n_order + 1)
-            self.assertTrue(np.all(np.isfinite(b)))
-            self.assertTrue(np.all(np.isfinite(a)))
-            if btype == 'bandstop':
-                self.assertAlmostEqual(float(np.sum(b) / np.sum(a)), 1.0, places=4)
-            x = sigpro.rand(256)
-            y = sigpro.filter(b, a, x)
-            self.assertEqual(len(y), len(x))
-            self.assertTrue(np.all(np.isfinite(y)))
+    def test_windows(self):
+        for name in ("rect", "bartlet", "hanning", "hamming", "blackman", "nuttall"):
+            w = sigpro.window(64, name)
+            self.assertEqual(len(w), 64)
+            self.assertTrue(np.all(np.isfinite(w)))
+            # Center sample should be near 1.0 for all standard windows
+            self.assertAlmostEqual(float(w[32]), 1.0, places=4)
+        np.testing.assert_allclose(sigpro.window(16, sigpro.WT_RECT), np.ones(16, dtype=np.float32))
+        with self.assertRaises(ValueError):
+            sigpro.window(16, "unknown")
 
-    def test_butter_validation(self):
-        with self.assertRaises(ValueError):
-            sigpro.butter(4, 0.25, 'invalid')
-        with self.assertRaises(ValueError):
-            sigpro.butter(4, 0.25, 'bandpass')
-        with self.assertRaises(ValueError):
-            sigpro.butter(4, [0.5, 0.2], 'bandpass')
-        with self.assertRaises(ValueError):
-            sigpro.butter(0, 0.25, 'lowpass')
+    def test_fft_matches_numpy(self):
+        rng = np.random.default_rng(0)
+        N = 64
+        z = (rng.standard_normal(N) + 1j * rng.standard_normal(N)).astype(np.complex64)
 
-    def test_fft(self):
-        # 16 complex points (32 floats interleaved)
-        N = 16
-        x = np.zeros(N * 2, dtype=np.float32)
-        # Add a DC component
-        for i in range(0, N * 2, 2):
-            x[i] = 1.0 
-            
-        y = sigpro.fft(x.copy())
-        self.assertEqual(len(y), N * 2)
-        
-        # DC component should be N after FFT (since FFT of 1s is N at index 0)
-        # Note: Depending on FFT scaling convention in SIGPRO, it might be scaled differently
-        # We just verify it ran without errors and the result changed
-        self.assertFalse(np.all(y == x))
-        
-        # Inverse FFT
-        x_recovered = sigpro.fft(y.copy(), inverse=True)
-        # Should be scaled back, just check shape and type
-        self.assertEqual(len(x_recovered), N * 2)
+        # Complex array API (sp_fft uses +j*2*pi*k*n/N convention -> N * np.fft.ifft)
+        Y = sigpro.fft(z)
+        np.testing.assert_allclose(Y, (N * np.fft.ifft(z)).astype(np.complex64), rtol=1e-4, atol=1e-4)
 
-if __name__ == '__main__':
+        z_rec = sigpro.fft(Y, inverse=True)
+        np.testing.assert_allclose(z_rec, z, rtol=1e-4, atol=1e-4)
+
+        # Backward-compatible interleaved float32 API
+        interleaved = z.view(np.float32)
+        Y_f32 = sigpro.fft(interleaved)
+        np.testing.assert_allclose(Y_f32.view(np.complex64), Y, rtol=1e-5, atol=1e-5)
+
+    def test_rcfft_crfft_matches_numpy(self):
+        rng = np.random.default_rng(1)
+        N = 128
+        x = rng.standard_normal(N).astype(np.float32)
+
+        X = sigpro.rcfft(x)
+        self.assertEqual(len(X), N // 2 + 1)
+        np.testing.assert_allclose(X, np.fft.rfft(x).astype(np.complex64), rtol=1e-4, atol=1e-4)
+
+        x_rec = sigpro.crfft(X, N)
+        np.testing.assert_allclose(x_rec, x, rtol=1e-4, atol=1e-4)
+
+    def test_butter_bessel_cheby_responses(self):
+        fs = 1000.0
+        f = np.array([0.0, 100.0, 250.0, 450.0], dtype=np.float32)
+
+        # Butterworth lowpass: unity at DC, -3 dB at cutoff (wn=0.2 -> 100 Hz), strong attenuation at 450 Hz
+        b, a = sigpro.butter(4, 0.2, "lowpass")
+        H = sigpro.freqz(b, a, f, fs)
+        db = sigpro.cdb(H)
+        self.assertAlmostEqual(float(db[0]), 0.0, delta=0.05)
+        self.assertAlmostEqual(float(db[1]), -3.01, delta=0.1)
+        self.assertLess(float(db[3]), -40.0)
+
+        # Butterworth highpass: attenuated at DC, unity near Nyquist
+        b_hp, a_hp = sigpro.butter(4, 0.5, "highpass")
+        db_hp = sigpro.cdb(sigpro.freqz(b_hp, a_hp, np.array([1.0, 250.0, 490.0], dtype=np.float32), fs))
+        self.assertLess(float(db_hp[0]), -40.0)
+        self.assertAlmostEqual(float(db_hp[1]), -3.01, delta=0.1)
+        self.assertAlmostEqual(float(db_hp[2]), 0.0, delta=0.05)
+
+        # Odd-order bandpass & bandstop (regression test for anafilt.c odd-order gain bug)
+        for n_order in (3, 4):
+            b_bp, a_bp = sigpro.butter(n_order, [0.2, 0.5], "bandpass")
+            self.assertEqual(len(b_bp), 2 * n_order + 1)
+            self.assertEqual(len(a_bp), 2 * n_order + 1)
+            center_f = np.sqrt(0.2 * 0.5) * (fs / 2.0)
+            db_bp = sigpro.cdb(sigpro.freqz(b_bp, a_bp, np.array([0.0, center_f, 499.0], dtype=np.float32), fs))
+            self.assertLess(float(db_bp[0]), -40.0)
+            self.assertAlmostEqual(float(db_bp[1]), 0.0, delta=0.2)
+            self.assertLess(float(db_bp[2]), -40.0)
+
+            b_bs, a_bs = sigpro.butter(n_order, [0.2, 0.5], "bandstop")
+            self.assertEqual(len(b_bs), 2 * n_order + 1)
+            self.assertEqual(len(a_bs), 2 * n_order + 1)
+            self.assertAlmostEqual(float(np.sum(b_bs) / np.sum(a_bs)), 1.0, places=4)
+
+        # Bessel lowpass
+        b_bes, a_bes = sigpro.bessel(4, 0.25, "lowpass")
+        db_bes = sigpro.cdb(sigpro.freqz(b_bes, a_bes, np.array([0.0, 450.0], dtype=np.float32), fs))
+        self.assertAlmostEqual(float(db_bes[0]), 0.0, delta=0.05)
+        self.assertLess(float(db_bes[1]), -20.0)
+
+        # Chebyshev lowpass
+        b_ch, a_ch = sigpro.cheby(4, 0.25, "lowpass", ripple=1.0)
+        db_ch = sigpro.cdb(sigpro.freqz(b_ch, a_ch, np.array([0.0, 450.0], dtype=np.float32), fs))
+        self.assertLess(float(db_ch[1]), -40.0)
+        self.assertTrue(np.all(np.isfinite(b_ch)) and np.all(np.isfinite(a_ch)))
+
+    def test_filter_and_streaming_filterz(self):
+        b, a = sigpro.butter(4, 0.25, "lowpass")
+        sigpro.randseed(99)
+        x = sigpro.rand(256)
+
+        # Full filtering
+        y_full = sigpro.filter(b, a, x)
+
+        # Streaming chunked filtering must match full filtering exactly
+        y1, z = sigpro.filterz(b, a, x[:100])
+        y2, _ = sigpro.filterz(b, a, x[100:], z)
+        np.testing.assert_allclose(np.concatenate([y1, y2]), y_full, rtol=1e-5, atol=1e-5)
+
+        # Length-1 scalar gain filter (regression test for nz==0 in filter.c)
+        y_gain = sigpro.filter([2.5], [1.0], x)
+        np.testing.assert_allclose(y_gain, 2.5 * x, rtol=1e-5, atol=1e-5)
+
+    def test_fftfilt_matches_fir_filter(self):
+        b = sigpro.window(31, "hamming")
+        b = b / np.sum(b)
+        sigpro.randseed(123)
+        x = sigpro.rand(256)
+
+        y_direct = sigpro.filter(b, [1.0], x)
+        y_fft = sigpro.fftfilt(b, x, wrap=False)
+        np.testing.assert_allclose(y_fft, y_direct, rtol=1e-4, atol=1e-4)
+
+    def test_firdb_and_freqshape(self):
+        fs = 1000.0
+        fr = [0.0, 200.0, 250.0, 500.0]
+        at = [0.0, 0.0, 40.0, 40.0]  # 0 dB passband, 40 dB stopband attenuation
+        b = sigpro.firdb(64, fs, fr, at)
+        H = sigpro.freqz(b, [1.0], np.array([50.0, 400.0], dtype=np.float32), fs)
+        db = sigpro.cdb(H)
+        self.assertAlmostEqual(float(db[0]), 0.0, delta=0.5)
+        self.assertLess(float(db[1]), -30.0)
+
+        # Direct frequency-domain shaping
+        n = 256
+        bins = sigpro.linspace(0.0, fs / 2.0, n // 2 + 1)
+        t = np.arange(n, dtype=np.float32) / fs
+        sig = np.sin(2 * np.pi * 62.5 * t) + np.sin(2 * np.pi * 375.0 * t)
+        shaped = sigpro.freqshape(bins, sig, fr, at)
+        spec_in = sigpro.cdb(sigpro.rcfft(sig))
+        spec_out = sigpro.cdb(sigpro.rcfft(shaped))
+        # Bin 16 = 62.5 Hz (0 dB attenuation), Bin 96 = 375 Hz (-40 dB attenuation)
+        self.assertAlmostEqual(float(spec_out[16] - spec_in[16]), 0.0, delta=0.2)
+        self.assertAlmostEqual(float(spec_out[96] - spec_in[96]), -40.0, delta=0.5)
+
+    def test_spectral_helpers_and_transfer(self):
+        z = np.array([1.0 + 0.0j, 0.0 + 1.0j, -1.0 + 0.0j, 0.0 - 1.0j], dtype=np.complex64)
+        np.testing.assert_allclose(sigpro.cmagsq(z), np.ones(4, dtype=np.float32), atol=1e-6)
+        np.testing.assert_allclose(sigpro.cdb(z), np.zeros(4, dtype=np.float32), atol=1e-5)
+        ph = sigpro.cph(z)
+        np.testing.assert_allclose(ph, np.array([0.0, 0.25, 0.5, -0.25], dtype=np.float32), atol=1e-5)
+        unwrapped = sigpro.unwrap(ph)
+        np.testing.assert_allclose(unwrapped, np.array([0.0, 0.25, 0.5, 0.75], dtype=np.float32), atol=1e-5)
+
+        # Transfer function of a 2x scaled signal should equal 2 + 0j across all bins
+        x = sigpro.randflat(64)
+        H = sigpro.transfer(x, 2.0 * x)
+        np.testing.assert_allclose(H, np.full(33, 2.0 + 0.0j, dtype=np.complex64), atol=1e-4)
+
+    def test_sample_rate_convert(self):
+        # Upsample a 10 Hz sine wave by 2x (from 256 samples to 512 samples, periodic wrap)
+        n1, n2 = 256, 512
+        t1 = np.arange(n1, dtype=np.float32) / n1
+        x1 = np.sin(2 * np.pi * 10.0 * t1)
+        x2 = sigpro.convert(x1, n2, ratio=2.0, wrap=True)
+        t2 = np.arange(n2, dtype=np.float32) / n2
+        expected = np.sin(2 * np.pi * 10.0 * t2)
+        np.testing.assert_allclose(x2, expected, atol=1e-3)
+
+    def test_validation(self):
+        with self.assertRaises(ValueError):
+            sigpro.butter(4, 0.25, "invalid")
+        with self.assertRaises(ValueError):
+            sigpro.butter(4, 0.25, "bandpass")
+        with self.assertRaises(ValueError):
+            sigpro.butter(4, [0.5, 0.2], "bandpass")
+        with self.assertRaises(ValueError):
+            sigpro.butter(0, 0.25, "lowpass")
+        with self.assertRaises(ValueError):
+            sigpro.bessel(17, 0.25, "lowpass")
+        with self.assertRaises(ValueError):
+            sigpro.cheby(4, 0.25, "lowpass", ripple=0.0)
+
+
+if __name__ == "__main__":
     unittest.main()

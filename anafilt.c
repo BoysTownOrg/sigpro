@@ -222,15 +222,15 @@ lp2tf(double* lp, int np, float* b, float* a, float* wn, int ft)
     ap = (double*)calloc(np * 2, sizeof(double));
     z = (double*)calloc(np * 4, sizeof(double));
     p = (double*)calloc(np * 4, sizeof(double));
-    // copy low-pass prototype to analog prototype
+    // copy low-pass prototype to analog prototype (conjugate pairs adjacent)
     m = np / 2;
     for (i = 0; i < m; i++) {
         ir = 2 * i;
         ii = ir + 1;
-        ap[ir] = lp[ir];
-        ap[ii] = lp[ii];
-        ap[2 * m + ir] = lp[ir];
-        ap[2 * m + ii] = -lp[ii];
+        ap[4 * i] = lp[ir];
+        ap[4 * i + 1] = lp[ii];
+        ap[4 * i + 2] = lp[ir];
+        ap[4 * i + 3] = -lp[ii];
     }
     if (np % 2) { // copy real pole, if any
         ap[2 * np - 2] = lp[np - 1];

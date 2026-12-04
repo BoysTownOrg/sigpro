@@ -17,6 +17,10 @@ typedef unsigned long uint32_t;
 #define FUNC(type) type
 #endif
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef struct {
     char *name;
     void *data;
@@ -549,4 +553,7 @@ FUNC(void) sp_zero(         // generate zero values
 #endif
 
 /*****************************************************/
+#ifdef __cplusplus
+}
+#endif
 #endif /* SIGPRO_H */

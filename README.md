@@ -35,7 +35,7 @@ Makefiles (`Makefile`, `makefile.mac`, `makefile.lnx`) and Visual Studio solutio
 
 Python Bindings
 
-A zero-dependency `ctypes` + NumPy wrapper is provided in `python/sigpro.py`:
+A zero-dependency `ctypes` + NumPy wrapper is provided in `python/sigpro.py` covering filter design (`butter`, `bessel`, `cheby`), filtering (`filter`, `filterz`, `fftfilt`, `freqz`, `firdb`, `freqshape`, `frqshp`), FFT/spectral tools (`fft`, `rcfft`, `crfft`, `transfer`, `cdb`, `cph`, `cgd`, `cmagsq`, `unwrap`, `nxtpow2`), and signal utilities (`chirp`, `rand`, `randn`, `randflat`, `randseed`, `linspace`, `window`, `convert`):
 
     import sys
     sys.path.insert(0, "python")
@@ -43,6 +43,7 @@ A zero-dependency `ctypes` + NumPy wrapper is provided in `python/sigpro.py`:
 
     b, a = sigpro.butter(4, 0.25, "lowpass")
     y = sigpro.filter(b, a, sigpro.rand(500))
+    X = sigpro.rcfft(sigpro.chirp(256))
 
 API Reference
 

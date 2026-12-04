@@ -6,6 +6,11 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 #include "sigpro.h"
+#ifdef ZLIB
+#undef FAR
+#define FAR
+#include <zlib.h>
+#endif
 #ifdef WIN32
 #include <io.h>
 #else
@@ -170,9 +175,6 @@ rdhdr5(FILE *fp, MATHDR *mh)
 	mh->data = mh->next + 8;
         mh->vers = 6;
 #else
-#undef FAR
-#define FAR
-#include <zlib.h>
 	Bytef *compr;
 	uLongf nbc, nbu;
 	int status;
@@ -183,6 +185,7 @@ rdhdr5(FILE *fp, MATHDR *mh)
 	compr = (Bytef *) malloc(nbc);
 	uncmp = (Bytef *) malloc(nbu);
         if (fread(compr, 1, nbc, fp) < (int) nbc) {
+	    free(compr);
 	    strcpy(mh->name, "read error");
 	    return (0);
 	}
@@ -199,6 +202,7 @@ rdhdr5(FILE *fp, MATHDR *mh)
 	    strcpy(mh->name, "<error>");
 	}
 	if (status != Z_OK) {
+	    free(compr);
             mh->type = (char) h[0];
             mh->rows = nbc;
 	    return (1);
