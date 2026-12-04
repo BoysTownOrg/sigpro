@@ -5,8 +5,7 @@
 
 #define NP 32
 
-int
-main()
+int main(void)
 {
     int     i, j, m, n, c;
     float   x[NP], b[NP+2];

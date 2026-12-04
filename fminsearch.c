@@ -11,20 +11,20 @@
 #define GAMA	2.0		/* expansion coefficient */
 
 static double  (*variance) (float *pv, void *pp);
-static int     (*early_exit) ();
+static int     (*early_exit) (void);
 static void    (*report) (float *pv);
 static void    *parm;
 
-static int sfconvergence();
-static void sfinflate();
-static void sfhilo();
-static void sfcentroid();
-static void sfreflect();
-static void sfaccept();
-static void sfsavelo();
-static void sfexpansion();
-static void sfcontraction();
-static void sfshrink();
+static int sfconvergence(void);
+static void sfinflate(float iniv[MXNV]);
+static void sfhilo(int ii, int ir);
+static void sfcentroid(float cent[MXNV]);
+static void sfreflect(float cent[MXNV], float nxtv[MXNV]);
+static void sfaccept(float nxtv[MXNV]);
+static void sfsavelo(float iniv[MXNV]);
+static void sfexpansion(float cent[MXNV], float nxtv[MXNV]);
+static void sfcontraction(float cent[MXNV], float nxtv[MXNV]);
+static void sfshrink(void);
 
 static double lores, hires, lstres;
 static double icons = 0.01;      /* initial constant */
@@ -73,15 +73,15 @@ simpfit(
     int     mniter,
     double  (*pvar) (float *, void *),
     void    (*prep) (float *),
-    int     (*peex) (),
+    int     (*peex) (void),
     void    *ppar
 )
 {
     int     i;
-    float   cent[MXNV], nxtv[MXNV], nxres;
+    float   cent[MXNV] = {0}, nxtv[MXNV] = {0}, nxres;
 
-    if (npv >= MXNV)
-	return;
+    if (npv <= 0 || npv >= MXNV)
+    return;
     variance = pvar;
     report = prep;
     early_exit = peex;
@@ -122,9 +122,7 @@ simpfit(
     return;
 }
 
-static void 
-sfinflate(iniv)
-float   iniv[MXNV];
+static void sfinflate(float iniv[MXNV])
 {
     int     i, j;
     float   d;
@@ -147,9 +145,7 @@ float   iniv[MXNV];
     return;
 }
 
-static void 
-sfhilo(ii, ir)
-int     ii, ir;
+static void sfhilo(int ii, int ir)
 {
     int     i;
 
@@ -170,9 +166,9 @@ int     ii, ir;
 
     if (ir > 0) {
 	if (ii < lastii + ir)
-	    return;
+    return;
 	if (lores >= lstres)
-	    return;
+    return;
     }
     lastii = ii;
     lstres = lores;
@@ -183,9 +179,7 @@ int     ii, ir;
     return;
 }
 
-static void 
-sfcentroid(cent)
-float   cent[MXNV];
+static void sfcentroid(float cent[MXNV])
 {
     int     i, j;
 
@@ -200,9 +194,7 @@ float   cent[MXNV];
     return;
 }
 
-static void 
-sfreflect(cent, nxtv)
-float   cent[MXNV], nxtv[MXNV];
+static void sfreflect(float cent[MXNV], float nxtv[MXNV])
 {
     int     i;
 
@@ -213,9 +205,7 @@ float   cent[MXNV], nxtv[MXNV];
     return;
 }
 
-static void 
-sfaccept(nxtv)
-float   nxtv[MXNV];
+static void sfaccept(float nxtv[MXNV])
 {
     int     i;
 
@@ -225,9 +215,7 @@ float   nxtv[MXNV];
     return;
 }
 
-static void 
-sfsavelo(iniv)
-float   iniv[MXNV];
+static void sfsavelo(float iniv[MXNV])
 {
     int     i;
 
@@ -237,9 +225,7 @@ float   iniv[MXNV];
     return;
 }
 
-static void 
-sfexpansion(cent, nxtv)
-float   cent[MXNV], nxtv[MXNV];
+static void sfexpansion(float cent[MXNV], float nxtv[MXNV])
 {
     int     i;
 
@@ -250,9 +236,7 @@ float   cent[MXNV], nxtv[MXNV];
     return;
 }
 
-static void 
-sfcontraction(cent, nxtv)
-float   cent[MXNV], nxtv[MXNV];
+static void sfcontraction(float cent[MXNV], float nxtv[MXNV])
 {
     int     i;
 
@@ -263,8 +247,7 @@ float   cent[MXNV], nxtv[MXNV];
     return;
 }
 
-static void 
-sfshrink()
+static void sfshrink(void)
 {
     int     i, j;
 
@@ -277,11 +260,10 @@ sfshrink()
     return;
 }
 
-static int 
-sfconvergence()
+static int sfconvergence(void)
 {
     int     i, j;
-    double  error, hi[MXNV], lo[MXNV];
+    double  error, hi[MXNV] = {0}, lo[MXNV] = {0};
 
     for (i = 0; i < nval; i++) {
 	hi[i] = fabs(simp[0][i]);
@@ -318,10 +300,10 @@ sp_fminsearch(
 {
     int     mxiter, mniter;
     void    (*prep) (float *) = NULL;
-    int     (*peex) () = NULL;
+    int     (*peex) (void) = NULL;
 
-    if (npv >= MXNV) { // number of parameters must be
-        return (1);    // less than simplex array size
+    if (npv <= 0 || npv >= MXNV) { // number of parameters must be
+        return (1);    // positive and less than simplex array size
     }
     icons = 0.00025;
     ifrac = 0.05;

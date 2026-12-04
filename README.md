@@ -16,11 +16,29 @@ To provide C programs with basic signal-processing functions available in MATLAB
 
 Installation
 
-Download repo from https://github.com/BTNRH/sigpro. Makefiles are provided for building test programs at Linux or MacOS command lines. A solution file is provided in the VS9 folder for building under Visual Studio.
+Download the repo from https://github.com/BoysTownOrg/sigpro. Makefiles (`Makefile`, `makefile.mac`, `makefile.lnx`) are provided for building the static library (`libsigpro.a`), shared library (`libsigpro.so`), and test programs on Linux or macOS. Visual Studio solution files are provided in the `VS18` (and legacy `VS16`/`VS9`) folders for building on Windows.
+
+    # Build static library and run C tests (macOS)
+    make -f makefile.mac test
+
+    # Build shared library and run Python tests
+    make -f makefile.mac libsigpro.so
+    python3 python/test_sigpro.py
+
+Python Bindings
+
+A zero-dependency `ctypes` + NumPy wrapper is provided in `python/sigpro.py`:
+
+    import sys
+    sys.path.insert(0, "python")
+    import sigpro
+
+    b, a = sigpro.butter(4, 0.25, "lowpass")
+    y = sigpro.filter(b, a, sigpro.rand(500))
 
 API Reference
 
-The API is described in the User Manual at https://github.com/BTNRH/sigpro/blob/master/sigpro.pdf.
+The API is described in the User Manual at https://github.com/BoysTownOrg/sigpro/blob/master/sigpro.pdf.
 
 Tests
 

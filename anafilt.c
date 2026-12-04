@@ -70,7 +70,7 @@ static void
 pole2zp(double* z, double* p, double* g, double* ap, int np, float* wn, int ft)
 {
     double bw, u0, u1, wc, wp, Q, M, A, zz[2], pp[2], M1[2], M2[2], N[2];
-    double  p1[4], p2[4], z1[4];
+    double  p1[4] = {0}, p2[4] = {0}, z1[4] = {0};
     int j, m = 4;
 
     if ((ft == 0) || (ft == 1)) {
@@ -114,7 +114,6 @@ pole2zp(double* z, double* p, double* g, double* ap, int np, float* wn, int ft)
         A = atan2(N[1], N[0]) / 2;
         M2[0] = M * cos(A);
         M2[1] = M * sin(A);
-        u0 = tan(M_PI * wn[0] / 2);
         pp[0] = (M1[0] + M2[0]) * wc;
         pp[1] = (M1[1] + M2[1]) * wc;
         bilinear_pole(p1, pp, wp);
@@ -136,7 +135,7 @@ pole2zp(double* z, double* p, double* g, double* ap, int np, float* wn, int ft)
             }
         }
         wc = (ft == 2) ? sqrt(wn[0] * wn[1]) : 0;
-        g[0] = gain(z, p, m, wc);
+        g[0] = gain(z, p, (ap[1] == 0) ? 2 : 4, wc);
     }
 }
 
@@ -260,7 +259,7 @@ butterp(double *p, int n)
     int i, ir, ii, m;
     
     if (n < 1) {
-        return;
+    return;
     }
     m = n / 2;
     for (i = 0; i < m; i++) {
@@ -322,7 +321,7 @@ besselp(double *p, int n)
         p09, p10, p11, p12, p13, p14, p15, p16};
 
     if (n < 1 || n > 16) {
-        return;
+    return;
     }
     for (i = 0; i < n; i++) {
         p[i] = ((pp[n-1])[i]);
@@ -336,7 +335,7 @@ chebyp(double *p, int n, double rip)
     int i, ir, ii, m;
     
     if (n < 1) {
-        return;
+    return;
     }
     m = n / 2;
     eps = pow(10.0, rip / 20) - 1;

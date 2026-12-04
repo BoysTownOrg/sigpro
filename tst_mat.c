@@ -22,8 +22,7 @@ print_var(char *fnam, VAR *vl)
     printf("\n");
 }
 
-int
-main()
+int main(void)
 {
     
     float a = 1.1F, b = 2.2F, c = 3.3F, d = 4.4F;

@@ -69,6 +69,7 @@ FUNC(int) sp_firdb(
     for (i = 0; i < n1; i++) {
 	f = i * df;
 	if ((f < fr[0]) || (f > fr[nt - 1])) {
+	    free(y);
 	    return (3);		// outside table range
 	}
 	while ((j < (nt - 1)) && (f >= fr[j + 1])) {
@@ -85,8 +86,10 @@ FUNC(int) sp_firdb(
 	y[i * 2] = (float) pow(10, -a / 20);
     }
     err = sp_crfft(y, nf);
-    if (err)
+    if (err) {
+	free(y);
 	return (err);
+    }
     m = n / 2;
     for (i = 0; i < m; i++) {
 	j = i + m;
@@ -122,7 +125,8 @@ FUNC(int) sp_frqshp(
 	b = (float *) calloc(nb, sizeof(float));
 	z = (float *) calloc(nb, sizeof(float));
 	err = sp_firdb(b, nb, fs, fr, at, nt);
-	err = sp_fftfiltz(b, nb, x, y, n, z);
+	if (!err)
+	    err = sp_fftfiltz(b, nb, x, y, n, z);
 	if (!err) {
 	    if (wrap) {
 		for (i = 0; i < nb; i++) {

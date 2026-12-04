@@ -26,7 +26,7 @@ freq_resp(float *H, int nf, double df, char *fn)
     fp = fopen(fn, "w");
     if (!fp) {
 	printf("can't open %s\n", fn);
-	return;
+    return;
     }
     fprintf(fp, "; %s - transfer-function test test\n\n", fn);
     fprintf(fp, ";  f        dB       ph       gd\n");
@@ -40,8 +40,7 @@ freq_resp(float *H, int nf, double df, char *fn)
     free(gd);
 }
 
-int
-main()
+int main(void)
 {
     double df, fc, sr;
     float wn[2];

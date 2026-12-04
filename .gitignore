@@ -1,0 +1,64 @@
+# Compiled object files, libraries, and static analyzer outputs
+*.o
+*.obj
+*.a
+*.so
+*.dylib
+*.dll
+*.lib
+*.exp
+*.pdb
+*.exe
+*.plist
+*.bak
+*~
+
+# Compiled test programs and utilities in repository root
+/rdmat
+/tst_afd
+/tst_bbf
+/tst_cpx
+/tst_fft
+/tst_mat
+/tst_min
+/tst_shp
+/tst_src
+/tst_tb
+/tst_wav
+/tst_xfr
+
+# Generated test outputs in repository root
+/*.txt
+/*.log
+/*.mat
+/*.wav
+
+# Visual Studio build and IDE artifacts
+.vs/
+VS*/.vs/
+VS*/Release/
+VS*/Debug/
+VS*/ARM64/
+VS*/x64/
+VS*/*/Release/
+VS*/*/Debug/
+VS*/*/ARM64/
+VS*/*/x64/
+*.tlog
+*.recipe
+*.lastbuildstate
+*.vcxproj.user
+*.suo
+*.opendb
+*.db
+*.db-shm
+*.db-wal
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# OS metadata
+.DS_Store
+Thumbs.db

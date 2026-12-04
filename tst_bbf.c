@@ -16,7 +16,7 @@ impl_resp(float* y, int np, char* fn)
     fp = fopen(fn, "w");
     if (!fp) {
 	printf("can't open %s\n", fn);
-	return;
+    return;
     }
     for (i = 0; i < np; i++) {
 	fprintf(fp, "%6d %9.6f\n", i, y[i]);
@@ -51,7 +51,7 @@ freq_resp(float* y, int np, char* fn)
     fp = fopen(fn, "w");
     if (!fp) {
 	printf("can't open %s\n", fn);
-	return;
+    return;
     }
     fprintf(fp, "; %s - analog-filter design test\n\n", fn);
     fprintf(fp, ";  f        db       ph       gd\n");
@@ -80,8 +80,7 @@ show_coef(char* s, float* c, int n, double g)
     }
 }
 
-int
-main()
+int main(void)
 {
     double gn = 1e-3;
     float *a, *b, *x, *y;

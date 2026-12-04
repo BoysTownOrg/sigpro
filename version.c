@@ -4,6 +4,7 @@
 #include "version.h"
 
 FUNC(char *) sp_version(
+    void
 ) {
     return (VER);
 }

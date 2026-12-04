@@ -251,8 +251,10 @@ rdhdr5(FILE *fp, MATHDR *mh)
 	    return (0);
         mh->name[nc] = '\0';
         ofst = ftell(fp);
-        if (ofst % 8)
-	    ofst = fseek(fp, 8 - (ofst % 8), 1);
+        if (ofst % 8) {
+	    if (fseek(fp, 8 - (ofst % 8), 1) != 0)
+	        return (0);
+        }
         if (fread(w, 2, 2, fp) < 2)
 	    return (0);
         if (w[1]) {
@@ -361,7 +363,6 @@ static int
 mat_version(const char *fn)
 {
     char s[128];
-    int nv = 0;
     FILE *fp;
     MATHDR mh;
 
@@ -374,7 +375,6 @@ mat_version(const char *fn)
 	    if (!rdhdr(fp, &mh)) {
 		break;
 	    }
-	    nv++;
 	}
     }
     fclose(fp);
@@ -878,6 +878,7 @@ FUNC(void) sp_var_clear(
 }
 
 FUNC(void) sp_var_clear_all(
+    void
 )
 {
     int i;
@@ -1018,11 +1019,11 @@ FUNC(void) sp_var_set(
     int   i, ir, ii, jr, ji, t, c, ndat, nimg, nbyt, nsiz;
 
     if (!var_verify(vl)) {
-	return;
+    return;
     }
     if (strncmp(frmt, "f4str", 5) == 0) {
         var_string(vl, name, data);
-	return;
+    return;
     }
     t = strchr(frmt, 'T') || strchr(frmt, 't');
     c = strchr(frmt, 'C') || strchr(frmt, 'c');
@@ -1065,7 +1066,7 @@ FUNC(void) sp_var_set(
 	}
     }
     if (nbyt == 0) {
-	return;
+    return;
     }
     ndat = rows * cols;
     nimg = vl->cmpx ? ndat : 0;

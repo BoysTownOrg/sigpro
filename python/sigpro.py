@@ -3,15 +3,24 @@ import numpy as np
 import os
 
 # Try to find the shared library
-lib_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "libsigpro.so")
-if not os.path.exists(lib_path):
-    # Try assuming it's a Mac dylib or in path
-    lib_path = "libsigpro.so"
+_repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_lib_candidates = [
+    os.path.join(_repo_root, "libsigpro.so"),
+    os.path.join(_repo_root, "libsigpro.dylib"),
+    os.path.join(_repo_root, "sigpro.dll"),
+    "libsigpro.so",
+    "libsigpro.dylib",
+    "sigpro.dll",
+]
+lib_path = next((p for p in _lib_candidates if os.path.exists(p)), "libsigpro.so")
 
 try:
     libsigpro = ctypes.CDLL(lib_path)
 except OSError:
-    raise RuntimeError(f"Could not load libsigpro.so from {lib_path}. Please build it first using 'make libsigpro.so'")
+    raise RuntimeError(
+        f"Could not load SIGPRO shared library from {lib_path}. "
+        "Please build it first using 'make libsigpro.so'"
+    )
 
 # -------------------------------------------------------------------------
 # sp_version
@@ -33,20 +42,42 @@ libsigpro.sp_butter.argtypes = [
     ctypes.c_int
 ]
 
+libsigpro.sp_butter.restype = None
+
 def butter(n, wn, btype='lowpass'):
     """
     Butterworth filter design.
-    Returns (b, a) coefficients.
-    btype can be 'lowpass', 'highpass', 'bandpass', 'bandstop'.
+    Returns (b, a) coefficients of length n + 1 for lowpass/highpass
+    and 2*n + 1 for bandpass/bandstop.
+    btype must be one of 'lowpass', 'highpass', 'bandpass', 'bandstop'.
     """
+    if n < 1:
+        raise ValueError(f"Filter order n must be >= 1, got {n}")
+
     ft_map = {'lowpass': 0, 'highpass': 1, 'bandpass': 2, 'bandstop': 3}
-    ft = ft_map.get(btype.lower(), 0)
-    
-    wn_arr = np.atleast_1d(wn).astype(np.float32)
-    
-    b = np.zeros(n + 1, dtype=np.float32)
-    a = np.zeros(n + 1, dtype=np.float32)
-    
+    key = btype.lower()
+    if key not in ft_map:
+        raise ValueError(
+            f"Invalid btype '{btype}'. Expected one of {tuple(ft_map.keys())}"
+        )
+    ft = ft_map[key]
+
+    wn_arr = np.ascontiguousarray(np.atleast_1d(wn), dtype=np.float32)
+    expected_wn = 2 if ft >= 2 else 1
+    if wn_arr.size != expected_wn:
+        raise ValueError(
+            f"btype='{key}' requires {expected_wn} cutoff frequency value(s), "
+            f"got {wn_arr.size}"
+        )
+    if np.any((wn_arr <= 0.0) | (wn_arr >= 1.0)):
+        raise ValueError("Cutoff frequencies wn must lie strictly in (0, 1)")
+    if expected_wn == 2 and wn_arr[0] >= wn_arr[1]:
+        raise ValueError("Bandpass/bandstop cutoffs must satisfy wn[0] < wn[1]")
+
+    nc = (2 * n + 1) if ft >= 2 else (n + 1)
+    b = np.zeros(nc, dtype=np.float32)
+    a = np.zeros(nc, dtype=np.float32)
+
     libsigpro.sp_butter(b, a, n, wn_arr, ft)
     return b, a
 
@@ -62,6 +93,9 @@ libsigpro.sp_ifft.argtypes = [
     ctypes.c_int
 ]
 
+libsigpro.sp_fft.restype = ctypes.c_int
+libsigpro.sp_ifft.restype = ctypes.c_int
+
 def fft(x, inverse=False):
     """
     Complex-to-complex FFT or iFFT in place.
@@ -69,6 +103,8 @@ def fft(x, inverse=False):
     Returns the transformed array (which is modified in-place).
     """
     x_c = np.ascontiguousarray(x, dtype=np.float32)
+    if len(x_c) == 0 or len(x_c) % 2 != 0:
+        raise ValueError("Input array length must be a positive even integer (2*N)")
     n = len(x_c) // 2
     if inverse:
         err = libsigpro.sp_ifft(x_c, n)

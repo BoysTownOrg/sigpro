@@ -344,9 +344,11 @@ FUNC(void) sp_smul(         // scalar multiply:  y=x*b
 );
 
 FUNC(double) sp_tic(        // start timer
+    void
 );
 
 FUNC(double) sp_toc(        // return timer
+    void
 );                          // -> elapsed time
 
 FUNC(int) sp_transfer(      // transfer function
@@ -400,6 +402,7 @@ FUNC(void) sp_var_clear(    // frees all variables in a list
 );
 
 FUNC(void) sp_var_clear_all(// free all variables in all lists
+    void
 );
 
 FUNC(VAR *) sp_var_copy(    // make copy of variables list
@@ -457,6 +460,7 @@ FUNC(int) sp_var_size(      // count variables in list
 );                          // -> number of variables
 
 FUNC(char *) sp_version (   // SigPro version string
+    void
 );                          // -> version string
 
 FUNC(int) sp_vmax(         // vector maximum

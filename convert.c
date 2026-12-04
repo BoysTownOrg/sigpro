@@ -41,8 +41,7 @@ rationalize(double rr, double ep)
     return (0);
 }
 
-static void
-init_lpf()
+static void init_lpf(void)
 {
     double  a, p, w;
     int     nn, i, j, k;

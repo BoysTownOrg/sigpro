@@ -41,7 +41,7 @@ void mt_init(uint32_t s) {
     mt_index = 0;
 }
 
-uint32_t mt_random() {
+uint32_t mt_random(void) {
     uint32_t * b = mt_buffer;
     uint32_t s;
     int i, idx;
@@ -79,8 +79,7 @@ static uint32_t iz, kn[128];
 
 /* zigset - sets the seed and creates the tables */
 
-static void 
-zigset()
+static void zigset(void)
 {  
     const double m1 = 2147483648.0;
     double dn=3.442619855899,tn=dn,vn=9.91256303526217e-3, q;

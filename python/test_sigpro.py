@@ -34,6 +34,31 @@ class TestSigpro(unittest.TestCase):
         self.assertEqual(len(y), len(x))
         self.assertFalse(np.all(y == 0.0))
 
+    def test_butter_bandpass_and_bandstop(self):
+        n_order = 3
+        for btype in ('bandpass', 'bandstop'):
+            b, a = sigpro.butter(n_order, [0.2, 0.5], btype)
+            self.assertEqual(len(b), 2 * n_order + 1)
+            self.assertEqual(len(a), 2 * n_order + 1)
+            self.assertTrue(np.all(np.isfinite(b)))
+            self.assertTrue(np.all(np.isfinite(a)))
+            if btype == 'bandstop':
+                self.assertAlmostEqual(float(np.sum(b) / np.sum(a)), 1.0, places=4)
+            x = sigpro.rand(256)
+            y = sigpro.filter(b, a, x)
+            self.assertEqual(len(y), len(x))
+            self.assertTrue(np.all(np.isfinite(y)))
+
+    def test_butter_validation(self):
+        with self.assertRaises(ValueError):
+            sigpro.butter(4, 0.25, 'invalid')
+        with self.assertRaises(ValueError):
+            sigpro.butter(4, 0.25, 'bandpass')
+        with self.assertRaises(ValueError):
+            sigpro.butter(4, [0.5, 0.2], 'bandpass')
+        with self.assertRaises(ValueError):
+            sigpro.butter(0, 0.25, 'lowpass')
+
     def test_fft(self):
         # 16 complex points (32 floats interleaved)
         N = 16
