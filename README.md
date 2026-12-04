@@ -16,7 +16,15 @@ To provide C programs with basic signal-processing functions available in MATLAB
 
 Installation
 
-Download the repo from https://github.com/BoysTownOrg/sigpro. Makefiles (`Makefile`, `makefile.mac`, `makefile.lnx`) are provided for building the static library (`libsigpro.a`), shared library (`libsigpro.so`), and test programs on Linux or macOS. Visual Studio solution files are provided in the `VS18` (and legacy `VS16`/`VS9`) folders for building on Windows.
+Download the repo from https://github.com/BoysTownOrg/sigpro.
+
+CMake (recommended, cross-platform for macOS, Linux, and Windows):
+
+    cmake -B build -DCMAKE_BUILD_TYPE=Release
+    cmake --build build --config Release
+    ctest --test-dir build -C Release --output-on-failure
+
+Makefiles (`Makefile`, `makefile.mac`, `makefile.lnx`) and Visual Studio solutions (`VS18`, legacy `VS16`/`VS9`) are also provided:
 
     # Build static library and run C tests (macOS)
     make -f makefile.mac test

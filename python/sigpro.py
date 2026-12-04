@@ -4,22 +4,28 @@ import os
 
 # Try to find the shared library
 _repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_lib_candidates = [
+_env_lib = os.environ.get("SIGPRO_LIB_PATH")
+_lib_candidates = ([_env_lib] if _env_lib else []) + [
     os.path.join(_repo_root, "libsigpro.so"),
     os.path.join(_repo_root, "libsigpro.dylib"),
     os.path.join(_repo_root, "sigpro.dll"),
+    os.path.join(_repo_root, "build", "libsigpro.so"),
+    os.path.join(_repo_root, "build", "libsigpro.dylib"),
+    os.path.join(_repo_root, "build", "sigpro.dll"),
+    os.path.join(_repo_root, "build", "Release", "sigpro.dll"),
     "libsigpro.so",
     "libsigpro.dylib",
     "sigpro.dll",
 ]
-lib_path = next((p for p in _lib_candidates if os.path.exists(p)), "libsigpro.so")
+lib_path = next((p for p in _lib_candidates if p and os.path.exists(p)), "libsigpro.so")
 
 try:
     libsigpro = ctypes.CDLL(lib_path)
 except OSError:
     raise RuntimeError(
         f"Could not load SIGPRO shared library from {lib_path}. "
-        "Please build it first using 'make libsigpro.so'"
+        "Please build it first using CMake ('cmake -B build && cmake --build build') "
+        "or 'make libsigpro.so', or set SIGPRO_LIB_PATH."
     )
 
 # -------------------------------------------------------------------------

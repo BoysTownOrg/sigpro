@@ -1,3 +1,7 @@
+# CMake build directories
+/build/
+CMakeUserPresets.json
+
 # Compiled object files, libraries, and static analyzer outputs
 *.o
 *.obj
