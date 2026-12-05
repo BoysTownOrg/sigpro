@@ -211,6 +211,11 @@ libsigpro.sp_convert.argtypes = [
 ]
 libsigpro.sp_convert.restype = ctypes.c_int
 
+libsigpro.sp_interp.argtypes = [
+    _F32_PTR, _F32_PTR, ctypes.c_int, _F32_PTR, _F32_PTR, ctypes.c_int
+]
+libsigpro.sp_interp.restype = ctypes.c_int
+
 
 # -------------------------------------------------------------------------
 # Public Python API
@@ -582,3 +587,21 @@ def convert(x, n_out, ratio=0.0, wrap=False):
     if err != 0:
         raise ValueError(f"sp_convert returned error code {err}")
     return y
+
+
+def interp(x_table, y_table, x_query):
+    """
+    Piecewise-linear table interpolation matching sp_interp.
+    x_table must be monotonically non-decreasing; all x_query values must lie in
+    [x_table[0], x_table[-1]].
+    """
+    x1 = np.ascontiguousarray(x_table, dtype=np.float32)
+    y1 = np.ascontiguousarray(y_table, dtype=np.float32)
+    x2 = np.ascontiguousarray(x_query, dtype=np.float32)
+    if x1.size != y1.size:
+        raise ValueError("x_table and y_table must have equal length")
+    y2 = np.zeros(x2.size, dtype=np.float32)
+    err = libsigpro.sp_interp(x1, y1, x1.size, x2, y2, x2.size)
+    if err != 0:
+        raise ValueError(f"sp_interp returned error code {err}")
+    return y2

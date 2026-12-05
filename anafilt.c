@@ -338,7 +338,7 @@ chebyp(double *p, int n, double rip)
     return;
     }
     m = n / 2;
-    eps = pow(10.0, rip / 20) - 1;
+    eps = sqrt(pow(10.0, rip / 10.0) - 1.0);
     mu = log((1 + sqrt(1 + eps * eps)) / eps) / n;   // =asinh(1/eps)/n
     for (i = 0; i < m; i++) {
         ir = 2 * i;
@@ -348,7 +348,7 @@ chebyp(double *p, int n, double rip)
         p[ii] = (cos(aa) * cosh(mu));
     }
     if (n % 2) {
-        p[n - 1] = -1;
+        p[n - 1] = -sinh(mu);
     }
 }
 
@@ -397,9 +397,17 @@ FUNC(void) sp_cheby(    // Chebyshev filter design
 )
 {
     double *p;
+    int i, nc;
     
     p = (double *) calloc(n, sizeof(double));
     chebyp(p, n, rip);
     lp2tf(p, n, b, a, wn, ft);
+    if ((n % 2) == 0) {
+        double scale = pow(10.0, -rip / 20.0);
+        nc = (ft > 1) ? (2 * n + 1) : (n + 1);
+        for (i = 0; i < nc; i++) {
+            b[i] *= (float) scale;
+        }
+    }
     free(p);
 }

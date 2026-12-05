@@ -102,26 +102,23 @@ cdft(float *x, int n, int d)
     y0 = y;
     y1 = y + 1;
     x1 = x + 1;
-    a = -tpi / n;
+    a = tpi / n;
     if (d)
 	a = -a;
     ur = cos(a);
     ui = sin(a);
+    vr = 1;
+    vi = 0;
     for (i = 0; i < n; i++) {
-	if (i == 0) {
-	    vr = 1;
-	    vi = 0;
-	} else {
+	if (i > 0) {
 	    zz = ur * vr - ui * vi;
 	    vi = ur * vi + ui * vr;
 	    vr = zz;
 	}
-        xr = x0[0];
-        xi = x1[0];
-	yr = xr * vr - xi * vi;
-	yi = xr * vi + xi * vr;
-	wr = vr;
-	wi = vi;
+	yr = x0[0];
+	yi = x1[0];
+	wr = 1;
+	wi = 0;
 	for (j = 1; j < n; j++) {
 	    zz = vr * wr - vi * wi;
 	    wi = vr * wi + vi * wr;
@@ -136,9 +133,8 @@ cdft(float *x, int n, int d)
 	y0[ii] = (float) yr;
 	y1[ii] = (float) yi;
     }
-    for (i = 0; i < n; i++) {
-	x0[i] = y0[i];
-	x1[i] = y1[i];
+    for (i = 0; i < m; i++) {
+	x[i] = y[i];
     }
     free(y);
 

@@ -85,13 +85,13 @@ wav_head(const char *fn, VAR *vl, float *fs)
 	return (-2);
     }
     status = _read(fd, id, 4);
-    if (strncmp(id, "RIFF", 4) != 0) {
+    if (status != 4 || strncmp(id, "RIFF", 4) != 0) {
 	_close(fd);
 	return (-3);
     }
-    size = read_long(fd);
+    (void) read_long(fd);
     status = _read(fd, id, 8);
-    if (strncmp(id, "WAVEfmt ", 8) != 0) {
+    if (status != 8 || strncmp(id, "WAVEfmt ", 8) != 0) {
 	_close(fd);
 	return (-4);
     }

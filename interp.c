@@ -20,12 +20,15 @@ FUNC(int) sp_interp(
 	if ((x2[i] < x1[0]) || (x2[i] > x1[n1 - 1])) {
 	    return (3);		// outside table range
 	}
-	while ((j < (n2 - 1)) && (x2[i] >= x1[j + 1])) {
+	if (x2[i] < x1[j]) {
+	    j = 0;
+	}
+	while ((j < (n1 - 1)) && (x2[i] >= x1[j + 1])) {
 	    j++;
 	}
 	if (x2[i] == x1[j]) {
 	    y2[i] = y1[j];
-	} else if (x2[i] == x1[j + 1]) {
+	} else if ((j + 1 < n1) && (x2[i] == x1[j + 1])) {
 	    y2[i] = y1[j + 1];
 	} else {
 	    a = (x1[j + 1] - x2[i]) / (x1[j + 1] - x1[j]);

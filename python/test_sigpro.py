@@ -75,6 +75,14 @@ class TestSigpro(unittest.TestCase):
         Y_f32 = sigpro.fft(interleaved)
         np.testing.assert_allclose(Y_f32.view(np.complex64), Y, rtol=1e-5, atol=1e-5)
 
+        # Non-power-of-2 DFT fallback (regression test for cdft in fft.c)
+        for n_dft in (12, 15):
+            zn = (rng.standard_normal(n_dft) + 1j * rng.standard_normal(n_dft)).astype(np.complex64)
+            Yn = sigpro.fft(zn)
+            np.testing.assert_allclose(Yn, (n_dft * np.fft.ifft(zn)).astype(np.complex64), rtol=1e-4, atol=1e-4)
+            zn_rec = sigpro.fft(Yn, inverse=True)
+            np.testing.assert_allclose(zn_rec, zn, rtol=1e-4, atol=1e-4)
+
     def test_rcfft_crfft_matches_numpy(self):
         rng = np.random.default_rng(1)
         N = 128
@@ -128,11 +136,17 @@ class TestSigpro(unittest.TestCase):
         self.assertAlmostEqual(float(db_bes[0]), 0.0, delta=0.05)
         self.assertLess(float(db_bes[1]), -20.0)
 
-        # Chebyshev lowpass
-        b_ch, a_ch = sigpro.cheby(4, 0.25, "lowpass", ripple=1.0)
-        db_ch = sigpro.cdb(sigpro.freqz(b_ch, a_ch, np.array([0.0, 450.0], dtype=np.float32), fs))
-        self.assertLess(float(db_ch[1]), -40.0)
-        self.assertTrue(np.all(np.isfinite(b_ch)) and np.all(np.isfinite(a_ch)))
+        # Chebyshev Type I lowpass (both odd and even orders, 1 dB passband ripple)
+        passband_f = np.linspace(0.0, 125.0, 251, dtype=np.float32)
+        for n_order, expected_dc_db in ((3, 0.0), (4, -1.0)):
+            b_ch, a_ch = sigpro.cheby(n_order, 0.25, "lowpass", ripple=1.0)
+            db_pb = sigpro.cdb(sigpro.freqz(b_ch, a_ch, passband_f, fs))
+            self.assertAlmostEqual(float(db_pb[0]), expected_dc_db, delta=0.05)
+            self.assertAlmostEqual(float(np.max(db_pb)), 0.0, delta=0.05)
+            self.assertAlmostEqual(float(np.min(db_pb)), -1.0, delta=0.05)
+            self.assertAlmostEqual(float(db_pb[-1]), -1.0, delta=0.05)
+            db_sb = sigpro.cdb(sigpro.freqz(b_ch, a_ch, np.array([450.0], dtype=np.float32), fs))
+            self.assertLess(float(db_sb[0]), -40.0)
 
     def test_filter_and_streaming_filterz(self):
         b, a = sigpro.butter(4, 0.25, "lowpass")
@@ -206,6 +220,27 @@ class TestSigpro(unittest.TestCase):
         t2 = np.arange(n2, dtype=np.float32) / n2
         expected = np.sin(2 * np.pi * 10.0 * t2)
         np.testing.assert_allclose(x2, expected, atol=1e-3)
+
+    def test_interp_matches_numpy(self):
+        # n2 > n1 (upsampling a small table — previously read out of bounds!)
+        x_tab = np.array([0.0, 1.0, 3.0, 10.0], dtype=np.float32)
+        y_tab = np.array([0.0, 2.0, 6.0, 20.0], dtype=np.float32)
+        x_dense = np.linspace(0.0, 10.0, 41, dtype=np.float32)
+        np.testing.assert_allclose(sigpro.interp(x_tab, y_tab, x_dense), np.interp(x_dense, x_tab, y_tab), atol=1e-5)
+
+        # n2 < n1 (evaluating fewer points than table size)
+        x_big = np.linspace(0.0, 10.0, 51, dtype=np.float32)
+        y_big = np.sin(x_big).astype(np.float32)
+        x_few = np.array([0.0, 2.5, 7.3, 10.0], dtype=np.float32)
+        np.testing.assert_allclose(sigpro.interp(x_big, y_big, x_few), np.interp(x_few, x_big, y_big), atol=1e-5)
+
+        # Unsorted query points
+        x_unsorted = np.array([9.5, 0.5, 5.0, 2.25], dtype=np.float32)
+        np.testing.assert_allclose(sigpro.interp(x_big, y_big, x_unsorted), np.interp(x_unsorted, x_big, y_big), atol=1e-5)
+
+        # Out-of-range query raises ValueError
+        with self.assertRaises(ValueError):
+            sigpro.interp(x_tab, y_tab, [-1.0, 5.0])
 
     def test_validation(self):
         with self.assertRaises(ValueError):
