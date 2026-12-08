@@ -31,19 +31,23 @@ _FT_MAP = {
 # Try to find the shared library
 _repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _env_lib = os.environ.get("SIGPRO_LIB_PATH")
-_lib_candidates = ([_env_lib] if _env_lib else []) + [
-    os.path.join(_repo_root, "libsigpro.so"),
-    os.path.join(_repo_root, "libsigpro.dylib"),
-    os.path.join(_repo_root, "sigpro.dll"),
-    os.path.join(_repo_root, "build", "libsigpro.so"),
-    os.path.join(_repo_root, "build", "libsigpro.dylib"),
-    os.path.join(_repo_root, "build", "sigpro.dll"),
-    os.path.join(_repo_root, "build", "Release", "sigpro.dll"),
-    "libsigpro.so",
-    "libsigpro.dylib",
-    "sigpro.dll",
-]
-lib_path = next((p for p in _lib_candidates if p and os.path.exists(p)), "libsigpro.so")
+if _env_lib:
+    lib_path = _env_lib
+else:
+    _local_candidates = [
+        os.path.join(_repo_root, "build", "libsigpro.so"),
+        os.path.join(_repo_root, "build", "libsigpro.dylib"),
+        os.path.join(_repo_root, "build", "sigpro.dll"),
+        os.path.join(_repo_root, "build", "Release", "sigpro.dll"),
+        os.path.join(_repo_root, "libsigpro.so"),
+        os.path.join(_repo_root, "libsigpro.dylib"),
+        os.path.join(_repo_root, "sigpro.dll"),
+    ]
+    _existing = [p for p in _local_candidates if os.path.exists(p)]
+    if _existing:
+        lib_path = max(_existing, key=os.path.getmtime)
+    else:
+        lib_path = "libsigpro.so"
 
 try:
     libsigpro = ctypes.CDLL(lib_path)
@@ -55,6 +59,31 @@ except OSError:
     )
 
 _F32_PTR = np.ctypeslib.ndpointer(dtype=np.float32, ndim=1, flags="C_CONTIGUOUS")
+
+
+class _VAR(ctypes.Structure):
+    _fields_ = [
+        ("name", ctypes.c_char_p),
+        ("data", ctypes.c_void_p),
+        ("rows", ctypes.c_int32),
+        ("cols", ctypes.c_int32),
+        ("dtyp", ctypes.c_char),
+        ("cmpx", ctypes.c_char),
+        ("text", ctypes.c_char),
+        ("last", ctypes.c_char),
+    ]
+
+
+_DTYPE_TO_SP = {
+    np.dtype(np.int8): 1,
+    np.dtype(np.uint8): 2,
+    np.dtype(np.int16): 3,
+    np.dtype(np.uint16): 4,
+    np.dtype(np.int32): 5,
+    np.dtype(np.uint32): 6,
+    np.dtype(np.float32): 8,
+    np.dtype(np.float64): 9,
+}
 
 
 def _as_interleaved_f32(x):
@@ -215,6 +244,28 @@ libsigpro.sp_interp.argtypes = [
     _F32_PTR, _F32_PTR, ctypes.c_int, _F32_PTR, _F32_PTR, ctypes.c_int
 ]
 libsigpro.sp_interp.restype = ctypes.c_int
+
+libsigpro.sp_var_clear.argtypes = [ctypes.POINTER(_VAR)]
+libsigpro.sp_var_clear.restype = None
+
+libsigpro.sp_wav_info.argtypes = [ctypes.c_char_p, ctypes.POINTER(ctypes.c_float)]
+libsigpro.sp_wav_info.restype = ctypes.POINTER(_VAR)
+
+libsigpro.sp_wav_read.argtypes = [
+    ctypes.c_char_p,
+    ctypes.POINTER(ctypes.c_int),
+    ctypes.POINTER(ctypes.c_int),
+    ctypes.POINTER(ctypes.c_float),
+]
+libsigpro.sp_wav_read.restype = ctypes.POINTER(_VAR)
+
+libsigpro.sp_wav_write.argtypes = [
+    ctypes.c_char_p,
+    ctypes.POINTER(_VAR),
+    ctypes.POINTER(ctypes.c_float),
+    ctypes.c_int,
+]
+libsigpro.sp_wav_write.restype = ctypes.c_int
 
 
 # -------------------------------------------------------------------------
@@ -605,3 +656,96 @@ def interp(x_table, y_table, x_query):
     if err != 0:
         raise ValueError(f"sp_interp returned error code {err}")
     return y2
+
+
+def wav_info(path):
+    """
+    Read WAV header metadata without loading audio samples.
+    Returns (n_frames, n_channels, sample_rate).
+    """
+    fs = ctypes.c_float(0.0)
+    fn_bytes = os.fsencode(path)
+    vl = libsigpro.sp_wav_info(fn_bytes, ctypes.byref(fs))
+    if not vl:
+        raise OSError(f"Could not read WAV info from '{path}'")
+    try:
+        return int(vl.contents.rows), int(vl.contents.cols), float(fs.value)
+    finally:
+        libsigpro.sp_var_clear(vl)
+
+
+def wav_read(path, start_frame=0, n_frames=None):
+    """
+    Read a PCM WAV file using sp_wav_read.
+    Returns (samples, sample_rate) where samples is float32 with shape (n_frames,)
+    for mono or (n_frames, n_channels) for multi-channel audio.
+    """
+    if start_frame < 0:
+        raise ValueError(f"start_frame must be >= 0, got {start_frame}")
+    if n_frames is not None and n_frames <= 0:
+        raise ValueError(f"n_frames must be > 0, got {n_frames}")
+
+    fs = ctypes.c_float(0.0)
+    ifr = ctypes.c_int(int(start_frame))
+    ifr_ptr = ctypes.byref(ifr) if start_frame > 0 else None
+    nfr = ctypes.c_int(int(n_frames)) if n_frames is not None else ctypes.c_int(0)
+    nfr_ptr = ctypes.byref(nfr) if n_frames is not None else None
+
+    fn_bytes = os.fsencode(path)
+    vl = libsigpro.sp_wav_read(fn_bytes, ifr_ptr, nfr_ptr, ctypes.byref(fs))
+    if not vl:
+        raise OSError(f"Could not read WAV file '{path}'")
+    try:
+        rows = int(vl.contents.rows)
+        cols = int(vl.contents.cols)
+        data_ptr = vl.contents.data
+        if not data_ptr or rows <= 0 or cols <= 0:
+            arr = np.empty((0,) if cols <= 1 else (0, cols), dtype=np.float32)
+        else:
+            c_arr = (ctypes.c_float * (rows * cols)).from_address(data_ptr)
+            arr = np.array(c_arr, dtype=np.float32, copy=True)
+            if cols > 1:
+                arr = arr.reshape((rows, cols))
+        return arr, float(fs.value)
+    finally:
+        libsigpro.sp_var_clear(vl)
+
+
+def wav_write(path, data, sample_rate, nbits=16):
+    """
+    Write a 1D (mono) or 2D (n_frames, n_channels) NumPy array to a PCM WAV file.
+    Supports 8, 16, 24, and 32-bit PCM output.
+    """
+    if nbits not in (8, 16, 24, 32):
+        raise ValueError(f"nbits must be one of (8, 16, 24, 32), got {nbits}")
+    if sample_rate <= 0:
+        raise ValueError(f"sample_rate must be > 0, got {sample_rate}")
+
+    arr = np.asarray(data)
+    if arr.ndim == 1:
+        rows, cols = arr.shape[0], 1
+    elif arr.ndim == 2:
+        rows, cols = arr.shape
+    else:
+        raise ValueError(f"data must be 1D or 2D, got {arr.ndim}D")
+    if rows <= 0 or cols <= 0:
+        raise ValueError("data must be non-empty")
+
+    if arr.dtype not in _DTYPE_TO_SP:
+        arr = arr.astype(np.float32)
+    arr = np.ascontiguousarray(arr)
+
+    var = _VAR(
+        name=b"wav",
+        data=arr.ctypes.data,
+        rows=rows,
+        cols=cols,
+        dtyp=bytes([_DTYPE_TO_SP[arr.dtype]]),
+        cmpx=b"\x00",
+        text=b"\x00",
+        last=b"\x01",
+    )
+    fs = ctypes.c_float(float(sample_rate))
+    err = libsigpro.sp_wav_write(os.fsencode(path), ctypes.byref(var), ctypes.byref(fs), int(nbits))
+    if err != 0:
+        raise OSError(f"sp_wav_write failed with error code {err} for '{path}'")

@@ -1,3 +1,5 @@
+import os
+import tempfile
 import unittest
 import numpy as np
 import sigpro
@@ -220,6 +222,65 @@ class TestSigpro(unittest.TestCase):
         t2 = np.arange(n2, dtype=np.float32) / n2
         expected = np.sin(2 * np.pi * 10.0 * t2)
         np.testing.assert_allclose(x2, expected, atol=1e-3)
+
+        # Non-wrapped output longer than n1 * ratio must zero-pad safely (regression test for convert.c)
+        x_long = sigpro.convert(x1, n_out=600, ratio=2.0, wrap=False)
+        self.assertEqual(len(x_long), 600)
+        self.assertTrue(np.all(np.isfinite(x_long)))
+        np.testing.assert_allclose(x_long[560:], np.zeros(40, dtype=np.float32), atol=1e-6)
+
+    def test_wav_read_write_roundtrip(self):
+        # Read bundled test WAV file
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        grab_wav = os.path.join(repo_root, "test", "grab.wav")
+        nf, nc, fs = sigpro.wav_info(grab_wav)
+        self.assertGreater(nf, 0)
+        self.assertGreater(nc, 0)
+        self.assertGreater(fs, 0.0)
+        samples, fs_read = sigpro.wav_read(grab_wav)
+        self.assertEqual(fs, fs_read)
+        self.assertEqual(samples.shape[0], nf)
+
+        # Round-trip 16-bit, 24-bit (signed negative + positive), and 32-bit mono & stereo WAV
+        t = np.arange(256, dtype=np.float32) / 16000.0
+        stereo = np.column_stack([
+            0.75 * np.sin(2 * np.pi * 440.0 * t),
+            -0.5 * np.cos(2 * np.pi * 880.0 * t),
+        ]).astype(np.float32)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for nbits, tol in ((16, 2e-4), (24, 1e-6), (32, 1e-6)):
+                wav_path = os.path.join(tmpdir, f"test_{nbits}.wav")
+                sigpro.wav_write(wav_path, stereo, 16000.0, nbits=nbits)
+                nf_out, nc_out, fs_out = sigpro.wav_info(wav_path)
+                self.assertEqual((nf_out, nc_out, fs_out), (256, 2, 16000.0))
+                rec, fs_rec = sigpro.wav_read(wav_path)
+                self.assertEqual(fs_rec, 16000.0)
+                self.assertEqual(rec.shape, stereo.shape)
+                np.testing.assert_allclose(rec, stereo, atol=tol)
+
+            # Overwrite longer WAV with shorter WAV (regression test for O_TRUNC)
+            trunc_path = os.path.join(tmpdir, "trunc.wav")
+            sigpro.wav_write(trunc_path, stereo, 16000.0, nbits=16)
+            size_long = os.path.getsize(trunc_path)
+            sigpro.wav_write(trunc_path, stereo[:32, 0], 16000.0, nbits=16)
+            size_short = os.path.getsize(trunc_path)
+            self.assertLess(size_short, size_long)
+            rec_short, _ = sigpro.wav_read(trunc_path)
+            self.assertEqual(rec_short.shape, (32,))
+
+            # uint16 input array write (regression test for uint16_t* u2 fix)
+            u2_path = os.path.join(tmpdir, "u2.wav")
+            u2_data = np.array([0, 32768, 65535, 16384], dtype=np.uint16)
+            sigpro.wav_write(u2_path, u2_data, 8000.0, nbits=16)
+            rec_u2, _ = sigpro.wav_read(u2_path)
+            self.assertEqual(rec_u2.shape, (4,))
+            self.assertAlmostEqual(float(rec_u2[1]), 0.0, delta=1e-4)
+            self.assertAlmostEqual(float(rec_u2[2]), 1.0, delta=1e-4)
+            self.assertLess(float(rec_u2[0]), -0.99)
+
+            with self.assertRaises(OSError):
+                sigpro.wav_read(os.path.join(tmpdir, "nonexistent.wav"))
 
     def test_interp_matches_numpy(self):
         # n2 > n1 (upsampling a small table — previously read out of bounds!)

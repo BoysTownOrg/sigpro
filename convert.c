@@ -87,7 +87,7 @@ up(float *x1, int n1, int ii)
     jj = ii / o2;
     kk = ii % o2;
     if (kk == 0) {
-	x2_i = x1[jj];
+	x2_i = ((jj < 0) || (jj >= n1)) ? 0 : x1[jj];
     } else {
 	if (hh == NULL)
 	    init_lpf();

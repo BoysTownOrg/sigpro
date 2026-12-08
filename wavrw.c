@@ -29,7 +29,7 @@
 #endif
 #define PMODE         (S_IREAD|S_IWRITE)
 #define AFLAG         (O_RDWR|O_BINARY)
-#define OFLAG         (O_RDWR|O_CREAT|O_BINARY)
+#define OFLAG         (O_RDWR|O_CREAT|O_TRUNC|O_BINARY)
 #define OPMOD         (O_RDONLY|O_BINARY)
 
 /*..........................................................................*/
@@ -104,6 +104,10 @@ wav_head(const char *fn, VAR *vl, float *fs)
     wav_hdr.bits_smp = read_short(fd);
     smpsz = (wav_hdr.bits_smp + 7) / 8;
     frmsz = smpsz * wav_hdr.channels;
+    if (wav_hdr.channels <= 0 || wav_hdr.bits_smp <= 0 || frmsz <= 0) {
+	_close(fd);
+	return (-5);
+    }
     datsz = 0;
     fpos = 20 + fmtsz;
     for (;;) {
@@ -167,8 +171,12 @@ wav_load(const char *fn, VAR *vl, int *ifr, int *nfr)
 	} else if (smpsz == 2) {
 	    f[i] = (float) read_short(fd) * sclf;
 	} else if (smpsz == 3) {
-	    lv = 0;
-	    (void) _read(fd, &lv, 3);
+	    unsigned char b3[3] = {0, 0, 0};
+	    (void) _read(fd, b3, 3);
+	    lv = (int32_t) ((uint32_t) b3[0] | ((uint32_t) b3[1] << 8) | ((uint32_t) b3[2] << 16));
+	    if (lv & 0x800000) {
+		lv |= ~0xFFFFFF;
+	    }
 	    f[i] = (float) lv * sclf;
 	} else if (smpsz == 4) {
 	    f[i] = (float) read_long(fd) * sclf;
@@ -196,7 +204,7 @@ write_data_1(int fd, VAR *vl)
     int16_t *i2;
     unsigned char *u1;
     uint32_t *u4;
-    uint32_t *u2;
+    uint16_t *u2;
 
     n = vl[0].rows * vl[0].cols;
     n = vl[0].cmpx ? 2 * n : n;
@@ -220,10 +228,10 @@ write_data_1(int fd, VAR *vl)
         }
         break;
     case 4:		// uint*2
-        u2 = (uint32_t *) vl[0].data;
+        u2 = (uint16_t *) vl[0].data;
         m = 1 << 15;
         for (j = 0; j < n; j++) {
-    	    i1[j] = (char) ((u2[j] - m) >> 8);
+    	    i1[j] = (char) (((int32_t) u2[j] - m) >> 8);
         }
         break;
     case 5:		// int*4
@@ -234,9 +242,8 @@ write_data_1(int fd, VAR *vl)
         break;
     case 6:		// uint*4
         u4 = (uint32_t *) vl[0].data;
-        m = 1 << 31;
         for (j = 0; j < n; j++) {
-    	    i1[j] = (char) ((u4[j] - m) >> 24);
+    	    i1[j] = (char) (((int32_t) (u4[j] - (1u << 31))) >> 24);
         }
         break;
     case 7:		// float*4
@@ -271,7 +278,7 @@ write_data_2(int fd, VAR *vl)
     int16_t *i2;
     unsigned char *u1;
     uint32_t *u4;
-    uint32_t *u2;
+    uint16_t *u2;
 
     n = vl[0].rows * vl[0].cols;
     n = vl[0].cmpx ? 2 * n : n;
@@ -295,10 +302,10 @@ write_data_2(int fd, VAR *vl)
 	memcpy(i2, vl[0].data, n * sizeof(int16_t));
         break;
     case 4:		// uint*2
-        u2 = (uint32_t *) vl[0].data;
+        u2 = (uint16_t *) vl[0].data;
         m = 1 << 15;
         for (j = 0; j < n; j++) {
-    	    i2[j] = (int16_t) (u2[j] - m);
+    	    i2[j] = (int16_t) ((int32_t) u2[j] - m);
         }
         break;
     case 5:		// int*4
@@ -309,9 +316,8 @@ write_data_2(int fd, VAR *vl)
         break;
     case 6:		// uint*4
         u4 = (uint32_t *) vl[0].data;
-        m = 1 << 31;
         for (j = 0; j < n; j++) {
-    	    i2[j] = (int16_t) ((u4[j] - m) >> 16);
+    	    i2[j] = (int16_t) (((int32_t) (u4[j] - (1u << 31))) >> 16);
         }
         break;
     case 8:		// float*4
@@ -335,6 +341,70 @@ write_data_2(int fd, VAR *vl)
 }
 
 static void
+write_data_3(int fd, VAR *vl)
+{
+    char *i1;
+    double *f8, sc;
+    float *f4;
+    int j, m, n;
+    int32_t *i4, lv;
+    int16_t *i2;
+    unsigned char *u1, *b3;
+    uint32_t *u4;
+    uint16_t *u2;
+
+    n = vl[0].rows * vl[0].cols;
+    n = vl[0].cmpx ? 2 * n : n;
+    b3 = (unsigned char *) calloc(n * 3, sizeof(unsigned char));
+    sc = pow(2.0, 23.0) - 1;
+    for (j = 0; j < n; j++) {
+	lv = 0;
+	switch (vl[0].dtyp) {
+	case 1:		// int*1
+	    i1 = (char *) vl[0].data;
+	    lv = (int32_t) i1[j] << 16;
+	    break;
+	case 2:		// uint*1
+	    u1 = (unsigned char *) vl[0].data;
+	    m = 1 << 7;
+	    lv = (int32_t) (u1[j] - m) << 16;
+	    break;
+	case 3:		// int*2
+	    i2 = (int16_t *) vl[0].data;
+	    lv = (int32_t) i2[j] << 8;
+	    break;
+	case 4:		// uint*2
+	    u2 = (uint16_t *) vl[0].data;
+	    m = 1 << 15;
+	    lv = ((int32_t) u2[j] - m) << 8;
+	    break;
+	case 5:		// int*4
+	    i4 = (int32_t *) vl[0].data;
+	    lv = i4[j] >> 8;
+	    break;
+	case 6:		// uint*4
+	    u4 = (uint32_t *) vl[0].data;
+	    lv = ((int32_t) (u4[j] - (1u << 31))) >> 8;
+	    break;
+	case 7:		// float*4
+	case 8:		// float*4
+	    f4 = (float *) vl[0].data;
+	    lv = (int32_t) (limit(-1, f4[j], 1) * sc);
+	    break;
+	case 9:		// float*8
+	    f8 = (double *) vl[0].data;
+	    lv = (int32_t) (limit(-1, f8[j], 1) * sc);
+	    break;
+	}
+	b3[j * 3 + 0] = (unsigned char) (lv & 0xFF);
+	b3[j * 3 + 1] = (unsigned char) ((lv >> 8) & 0xFF);
+	b3[j * 3 + 2] = (unsigned char) ((lv >> 16) & 0xFF);
+    }
+    _write(fd, b3, n * 3);
+    free(b3);
+}
+
+static void
 write_data_4(int fd, VAR *vl)
 {
     char *i1;
@@ -345,7 +415,7 @@ write_data_4(int fd, VAR *vl)
     int16_t *i2;
     unsigned char *u1;
     uint32_t *u4;
-    uint32_t *u2;
+    uint16_t *u2;
 
     n = vl[0].rows * vl[0].cols;
     n = vl[0].cmpx ? 2 * n : n;
@@ -372,10 +442,10 @@ write_data_4(int fd, VAR *vl)
         }
         break;
     case 4:		// uint*2
-        u2 = (uint32_t *) vl[0].data;
+        u2 = (uint16_t *) vl[0].data;
         m = 1 << 15;
         for (j = 0; j < n; j++) {
-    	    i4[j] = (int32_t) (u2[j] - m) << 16;
+    	    i4[j] = ((int32_t) u2[j] - m) << 16;
         }
         break;
     case 5:		// int*4
@@ -383,9 +453,8 @@ write_data_4(int fd, VAR *vl)
         break;
     case 6:		// uint*4
         u4 = (uint32_t *) vl[0].data;
-        m = 1 << 31;
         for (j = 0; j < n; j++) {
-    	    i4[j] = (int32_t) (u4[j] - m);
+    	    i4[j] = (int32_t) (u4[j] - (1u << 31));
         }
         break;
     case 7:		// float*4
@@ -416,9 +485,11 @@ write_data(int fd, VAR *vl, int nbits)
 	write_data_1(fd, vl);
     } else if (nbits <= 16) {
 	write_data_2(fd, vl);
+    } else if (nbits <= 24) {
+	write_data_3(fd, vl);
     } else {
 	write_data_4(fd, vl);
-   }
+    }
 }
 
 static int
